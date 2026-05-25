@@ -1,0 +1,204 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id           String        @id @default(uuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         String        @default("CLIENT") // CLIENT, AGENT, ADMIN
+  avatarUrl    String?
+  phone        String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  agentProfile AgentProfile?
+  properties   Property[]    @relation("AgentProperties")
+  leadsAsClient Lead[]       @relation("ClientLeads")
+  leadsAsAgent  Lead[]       @relation("AgentLeads")
+  appointmentsAsClient ViewingAppointment[] @relation("ClientAppointments")
+  appointmentsAsAgent  ViewingAppointment[] @relation("AgentAppointments")
+  followUps     FollowUp[]
+  savedProperties SavedProperty[]
+  dealsAsAgent Deal[]        @relation("AgentDeals")
+  dealsAsClient Deal[]       @relation("ClientDeals")
+}
+
+model AgentProfile {
+  id              String      @id @default(uuid())
+  userId          String      @unique
+  bio             String
+  specialization  String
+  licenseNumber   String?
+  experienceYears Int
+  status          String      @default("PENDING") // PENDING, APPROVED, REJECTED
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PropertyCategory {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  properties  Property[]
+}
+
+model Location {
+  id           String     @id @default(uuid())
+  city         String
+  neighborhood String
+  address      String?
+  properties   Property[]
+
+  @@unique([city, neighborhood])
+}
+
+model Property {
+  id            String         @id @default(uuid())
+  agentId       String
+  categoryId    String
+  locationId    String
+  title         String
+  slug          String         @unique
+  description   String
+  price         Float
+  listingType   String         // SALE, RENT
+  propertyType  String         // APARTMENT, VILLA, OFFICE, STUDIO, LAND, COMMERCIAL
+  status        String         @default("PENDING") // PENDING, APPROVED, REJECTED, SOLD, RENTED, INACTIVE
+  bedrooms      Int            @default(0)
+  bathrooms     Int            @default(0)
+  areaSqm       Float
+  parkingSpaces Int            @default(0)
+  furnished     Boolean        @default(false)
+  imageUrl      String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  agent         User           @relation("AgentProperties", fields: [agentId], references: [id], onDelete: Cascade)
+  category      PropertyCategory @relation(fields: [categoryId], references: [id])
+  location      Location       @relation(fields: [locationId], references: [id])
+  images        PropertyImage[]
+  amenities     PropertyAmenity[]
+  leads         Lead[]
+  appointments  ViewingAppointment[]
+  savedByUsers  SavedProperty[]
+  deals         Deal[]
+}
+
+model PropertyImage {
+  id         String   @id @default(uuid())
+  propertyId String
+  imageUrl   String
+  altText    String?
+  order      Int      @default(0)
+
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+}
+
+model Amenity {
+  id         String            @id @default(uuid())
+  name       String            @unique
+  slug       String            @unique
+  properties PropertyAmenity[]
+}
+
+model PropertyAmenity {
+  id         String   @id @default(uuid())
+  propertyId String
+  amenityId  String
+
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity    Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, amenityId])
+}
+
+model Lead {
+  id              String      @id @default(uuid())
+  clientId        String?
+  propertyId      String
+  assignedAgentId String?
+  name            String
+  email           String
+  phone           String
+  message         String
+  status          String      @default("NEW") // NEW, CONTACTED, VIEWING_SCHEDULED, NEGOTIATING, CLOSED, LOST
+  source          String      @default("WEBSITE") // WEBSITE, PHONE, WHATSAPP, REFERRAL, SOCIAL_MEDIA
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  client          User?       @relation("ClientLeads", fields: [clientId], references: [id], onDelete: SetNull)
+  property        Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  assignedAgent   User?       @relation("AgentLeads", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  appointments    ViewingAppointment[]
+  followUps       FollowUp[]
+  deals           Deal[]
+}
+
+model ViewingAppointment {
+  id          String            @id @default(uuid())
+  leadId      String
+  propertyId  String
+  clientId    String?
+  agentId     String
+  scheduledAt DateTime
+  status      String            @default("SCHEDULED") // SCHEDULED, COMPLETED, CANCELLED, NO_SHOW
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  lead        Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  property    Property          @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  client      User?             @relation("ClientAppointments", fields: [clientId], references: [id], onDelete: SetNull)
+  agent       User              @relation("AgentAppointments", fields: [agentId], references: [id], onDelete: Cascade)
+}
+
+model FollowUp {
+  id             String    @id @default(uuid())
+  leadId         String
+  agentId        String
+  note           String
+  nextFollowUpAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  lead           Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent          User      @relation(fields: [agentId], references: [id], onDelete: Cascade)
+}
+
+model SavedProperty {
+  id         String   @id @default(uuid())
+  userId     String
+  propertyId String
+  createdAt  DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, propertyId])
+}
+
+model Deal {
+  id          String   @id @default(uuid())
+  propertyId  String
+  agentId     String
+  clientId    String?
+  leadId      String?
+  dealType    String   // SALE, RENT
+  finalPrice  Float
+  commission  Float
+  closedAt    DateTime @default(now())
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  agent       User     @relation("AgentDeals", fields: [agentId], references: [id], onDelete: Cascade)
+  client      User?    @relation("ClientDeals", fields: [clientId], references: [id], onDelete: SetNull)
+  lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: SetNull)
+}
